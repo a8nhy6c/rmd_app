@@ -4,15 +4,23 @@ enum SupportedFileType: String {
     case jpeg
     case png
     case pdf
-    case mp4
+    case video
+    case audio
 
     init?(fileExtension: String) {
         switch fileExtension.lowercased() {
-        case "jpg", "jpeg": self = .jpeg
-        case "png": self = .png
-        case "pdf": self = .pdf
-        case "mp4": self = .mp4
-        default: return nil
+        case "jpg", "jpeg":
+            self = .jpeg
+        case "png":
+            self = .png
+        case "pdf":
+            self = .pdf
+        case "mp4", "m4v", "mov", "mkv", "webm", "avi", "flv", "3gp", "3g2", "ts":
+            self = .video
+        case "mp3", "m4a", "flac", "wav", "aiff", "aif", "ogg", "oga", "opus", "wv":
+            self = .audio
+        default:
+            return nil
         }
     }
 }
@@ -42,7 +50,8 @@ final class MetadataEngine {
         case .jpeg: stripOutcome = cleanJpeg(fileURL)
         case .png: stripOutcome = cleanPng(fileURL)
         case .pdf: stripOutcome = cleanPdf(fileURL)
-        case .mp4: stripOutcome = cleanMp4(fileURL)
+        case .video: stripOutcome = cleanVideo(fileURL)
+        case .audio: stripOutcome = cleanAudio(fileURL)
         }
 
         guard stripOutcome.0 else {
@@ -118,20 +127,36 @@ final class MetadataEngine {
         return (true, "stripped (exiftool only, no pikepdf/qpdf)")
     }
 
-    private func cleanMp4(_ fileURL: URL) -> (Bool, String) {
+    private func cleanVideo(_ fileURL: URL) -> (Bool, String) {
+        return ffmpegStripCopy(fileURL, extraOutputArguments: ["-movflags", "+faststart"])
+    }
+
+    private func cleanAudio(_ fileURL: URL) -> (Bool, String) {
+        if let exiftool = ToolPaths.resolve("exiftool") {
+            let result = Shell.run(exiftool, ["-all=", "-overwrite_original", fileURL.path])
+            if result.succeeded {
+                return (true, "stripped (exiftool)")
+            }
+        }
+        return ffmpegStripCopy(fileURL, extraOutputArguments: [])
+    }
+
+    private func ffmpegStripCopy(_ fileURL: URL, extraOutputArguments: [String]) -> (Bool, String) {
         guard let ffmpeg = ToolPaths.resolve("ffmpeg") else {
             return (false, "ffmpeg not found")
         }
-        let temporaryURL = siblingTemporaryURL(for: fileURL, keepingExtension: "mp4")
-        let result = Shell.run(ffmpeg, [
+        let temporaryURL = siblingTemporaryURL(for: fileURL, keepingExtension: fileURL.pathExtension)
+        var arguments = [
             "-hide_banner", "-loglevel", "error", "-i", fileURL.path,
             "-map", "0", "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
-            "-c", "copy", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
-            "-movflags", "+faststart", "-y", temporaryURL.path
-        ])
+            "-c", "copy", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact"
+        ]
+        arguments.append(contentsOf: extraOutputArguments)
+        arguments.append(contentsOf: ["-y", temporaryURL.path])
+        let result = Shell.run(ffmpeg, arguments)
         if result.succeeded, FileManager.default.fileExists(atPath: temporaryURL.path) {
             return replaceInPlace(original: fileURL, temporary: temporaryURL)
-                ? (true, "stripped")
+                ? (true, "stripped (ffmpeg)")
                 : (false, "could not replace original after ffmpeg")
         }
         try? FileManager.default.removeItem(at: temporaryURL)
@@ -151,7 +176,7 @@ final class MetadataEngine {
     private func verify(fileURL: URL, fileType: SupportedFileType) -> [String] {
         switch fileType {
         case .jpeg, .png, .pdf: return verifyWithExiftool(fileURL)
-        case .mp4: return verifyWithFfprobe(fileURL)
+        case .video, .audio: return verifyWithFfprobe(fileURL)
         }
     }
 
@@ -245,7 +270,8 @@ final class MetadataEngine {
 
     private let ignoredContainerTags: Set<String> = [
         "language", "major_brand", "minor_version", "compatible_brands",
-        "handler_name", "vendor_id"
+        "handler_name", "vendor_id", "duration", "encoder", "writing_app",
+        "muxing_app", "compatible_brand"
     ]
 }
 
@@ -254,15 +280,20 @@ final class MetadataEngine {
 // AppleDouble sidecars, then verifies the result by reading the file back.
 //
 // Each file type uses the strongest method chosen in the plan:
-//   JPEG - exiftool -all=, keeping orientation and color profile, lossless and
-//          in place.
-//   PNG  - pngcrush rebuild that drops all ancillary chunks, plus an exiftool
-//          pass as a cheap guarantee.
-//   PDF  - exiftool tag strip, then a pikepdf deep object walk saved linearized
-//          (falling back to qpdf linearize if pikepdf is unavailable).
-//   MP4  - ffmpeg full container rewrite with bitexact flags so ffmpeg does not
-//          stamp its own encoder tag, dropping global, per stream and chapter
-//          metadata.
+//   JPEG  - exiftool -all=, keeping orientation and color profile, lossless and
+//           in place.
+//   PNG   - pngcrush rebuild that drops all ancillary chunks, plus an exiftool
+//           pass as a cheap guarantee.
+//   PDF   - exiftool tag strip, then a pikepdf deep object walk saved linearized
+//           (falling back to qpdf linearize if pikepdf is unavailable).
+//   video - mp4, mov, m4v, mkv, webm, avi, flv, 3gp, ts: ffmpeg full container
+//           rewrite with bitexact flags so ffmpeg does not stamp its own encoder
+//           tag, dropping global, per stream and chapter metadata. The temp file
+//           keeps the source extension so ffmpeg selects the matching muxer.
+//   audio - mp3, m4a, flac, wav, aiff, ogg, opus, wv: exiftool -all= is tried
+//           first because it also strips embedded cover art, but exiftool can
+//           only write a few audio formats (m4a among these), so anything it
+//           refuses falls back to the same ffmpeg stream copy strip.
 //
 // Tools that cannot edit in place (pngcrush, pikepdf, qpdf, ffmpeg) write a
 // hidden sibling temporary file that is swapped over the original with

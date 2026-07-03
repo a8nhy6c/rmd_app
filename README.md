@@ -7,8 +7,14 @@ metadata in place. It does not make copies, it modifies the selected files direc
 RMD is built for privacy. It works fully offline, makes no network connections, sends
 no data anywhere, and never asks you to create an account or sign in.
 
-Supported file types: **jpeg / jpg**, **png**, **pdf**, **mp4**. More types will come
-in future versions.
+Supported file types:
+
+- **Images:** jpeg / jpg, png
+- **Documents:** pdf
+- **Video:** mp4, m4v, mov, mkv, webm, avi, flv, 3gp, 3g2, ts
+- **Audio:** mp3, m4a, flac, wav, aiff, ogg, opus, wv
+
+More types will come in future versions.
 
 ## Requirements
 
@@ -41,7 +47,7 @@ time confirmations the first time:
 
 ## How to use
 
-1. Select one or more jpeg, png, pdf or mp4 files in Finder.
+1. Select one or more supported files (see the list above) in Finder.
 2. Right click and choose **Services > Remove metadata**.
 3. The **R** icon in the menu bar blinks green while RMD works.
 4. Click the **R** icon to see the history and status of each file.

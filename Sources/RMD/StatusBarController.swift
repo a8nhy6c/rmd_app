@@ -125,7 +125,7 @@ final class StatusBarController {
         openPanel.canChooseDirectories = false
         openPanel.allowsMultipleSelection = true
         openPanel.allowedContentTypes = []
-        openPanel.message = "Choose jpeg, png, pdf or mp4 files to remove metadata from"
+        openPanel.message = "Choose image, pdf, video or audio files to remove metadata from"
         NSApp.activate(ignoringOtherApps: true)
         if openPanel.runModal() == .OK {
             CleanCoordinator.shared.cleanFiles(openPanel.urls)
