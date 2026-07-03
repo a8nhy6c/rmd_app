@@ -1,11 +1,11 @@
 cask "rmd" do
   version "0.1.0"
-  sha256 "REPLACE_WITH_SHA256_OF_ZIP"
+  sha256 "2afe6db064566a60085c45eb2329ff9d79f45f15d3a889c7ea9cb42d25395e4f"
 
-  url "https://github.com/<your-github-username>/rmd/releases/download/v#{version}/RMD-#{version}.zip"
+  url "https://github.com/a8nhy6c/rmd_app/releases/download/v#{version}/RMD-#{version}.zip"
   name "RMD"
-  desc "Remove metadata from jpeg, png, pdf and mp4 files"
-  homepage "https://github.com/<your-github-username>/rmd"
+  desc "Remove metadata from image, pdf, video and audio files"
+  homepage "https://github.com/a8nhy6c/rmd_app"
 
   livecheck do
     url :url

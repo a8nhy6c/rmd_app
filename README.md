@@ -24,14 +24,14 @@ More types will come in future versions.
 ## Install
 
 ```
-brew tap <your-github-username>/rmd
+brew tap a8nhy6c/rmd
 brew install --cask rmd
 ```
 
 Or in one line (this taps automatically):
 
 ```
-brew install --cask <your-github-username>/rmd/rmd
+brew install --cask a8nhy6c/rmd/rmd
 ```
 
 ### First run setup
