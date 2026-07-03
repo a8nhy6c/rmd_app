@@ -1,3 +1,9 @@
+# Swift / build artifacts
+.build/
+.swiftpm/
+RMD.app/
+dist/
+
 # General
 .DS_Store
 .localized
