@@ -4,6 +4,9 @@
 RMD.app/
 dist/
 
+# Local distribution notes (not published)
+distribution/README.md
+
 # General
 .DS_Store
 .localized
