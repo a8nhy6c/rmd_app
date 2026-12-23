@@ -61,7 +61,10 @@ final class MetadataEngine {
 
         clearMacOSMetadata(fileURL)
 
-        let residualTags = verify(fileURL: fileURL, fileType: fileType)
+        guard let residualTags = verify(fileURL: fileURL, fileType: fileType) else {
+            return FileCleanResult(fileURL: fileURL, didStrip: true, verifiedClean: false,
+                                   detail: "could not verify: the metadata check did not run")
+        }
         let verifiedClean = residualTags.isEmpty
         let detail = verifiedClean ? "clean" : "residual: " + residualTags.joined(separator: ", ")
         return FileCleanResult(fileURL: fileURL, didStrip: true, verifiedClean: verifiedClean,
@@ -173,21 +176,21 @@ final class MetadataEngine {
         }
     }
 
-    private func verify(fileURL: URL, fileType: SupportedFileType) -> [String] {
+    private func verify(fileURL: URL, fileType: SupportedFileType) -> [String]? {
         switch fileType {
         case .jpeg, .png, .pdf: return verifyWithExiftool(fileURL)
         case .video, .audio: return verifyWithFfprobe(fileURL)
         }
     }
 
-    private func verifyWithExiftool(_ fileURL: URL) -> [String] {
-        guard let exiftool = ToolPaths.resolve("exiftool") else { return [] }
+    private func verifyWithExiftool(_ fileURL: URL) -> [String]? {
+        guard let exiftool = ToolPaths.resolve("exiftool") else { return nil }
         let result = Shell.run(exiftool, ["-json", "-G1", "-a", fileURL.path])
         guard result.succeeded,
               let data = result.standardOutput.data(using: .utf8),
               let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
               let firstEntry = parsed.first else {
-            return []
+            return nil
         }
         var residual: [String] = []
         for key in firstEntry.keys {
@@ -198,13 +201,16 @@ final class MetadataEngine {
             if groupName == "PDF" && !sensitivePdfTags.contains(tagName) {
                 continue
             }
+            if groupName == "IFD0" && structuralImageTags.contains(tagName) {
+                continue
+            }
             residual.append(key)
         }
         return residual.sorted()
     }
 
-    private func verifyWithFfprobe(_ fileURL: URL) -> [String] {
-        guard let ffprobe = ToolPaths.resolve("ffprobe") else { return [] }
+    private func verifyWithFfprobe(_ fileURL: URL) -> [String]? {
+        guard let ffprobe = ToolPaths.resolve("ffprobe") else { return nil }
         let result = Shell.run(ffprobe, [
             "-hide_banner", "-loglevel", "error", "-print_format", "json",
             "-show_format", "-show_streams", fileURL.path
@@ -212,7 +218,7 @@ final class MetadataEngine {
         guard result.succeeded,
               let data = result.standardOutput.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return []
+            return nil
         }
         var residual: [String] = []
         if let format = root["format"] as? [String: Any],
@@ -263,6 +269,10 @@ final class MetadataEngine {
         "PNG-zTXt", "PNG-iTXt", "PNG-tIME"
     ]
 
+    private let structuralImageTags: Set<String> = [
+        "Orientation", "YCbCrPositioning", "XResolution", "YResolution", "ResolutionUnit"
+    ]
+
     private let sensitivePdfTags: Set<String> = [
         "Author", "Title", "Subject", "Keywords", "Creator", "Producer",
         "CreatorTool", "Company", "Manager", "Copyright", "Comments", "Trapped"
@@ -306,3 +316,13 @@ final class MetadataEngine {
 // any lingering container or stream tag for MP4, other than stream language) is
 // reported as residual so the UI can mark the file as not fully cleaned rather
 // than claiming success.
+//
+// The IFD0 tags in structuralImageTags are not reported as residual. cleanJpeg
+// keeps Orientation on purpose, and exiftool writes companion layout tags such as
+// YCbCrPositioning next to it. They describe how to display the picture and
+// identify nobody. Every other IFD0 tag (Make, Model, Artist...) is still flagged.
+//
+// The verify functions return nil when the check itself could not run (tool
+// missing, tool failed, or unreadable output). An empty array means the check ran
+// and found nothing. Only the empty array counts as verified clean, so a check
+// that did not run is shown as not fully cleaned instead of done.
